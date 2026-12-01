@@ -2,7 +2,7 @@
   'use strict';
 
   // --- Constants ---
-  const STORAGE_KEY = 'suddensampo_ors_api_key';
+  const STORAGE_KEY = 'kyuburari_ors_api_key';
   const ORS_ENDPOINT = 'https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson';
   const OPENFREEMAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
   // ORS foot-walking base speed is 5.0 km/h (~83.33 m/min)
