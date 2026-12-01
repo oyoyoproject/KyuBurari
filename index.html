@@ -1,0 +1,1445 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SuddenSampo — 즉흥 원점 회귀 산책 코스 생성기</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@^5/dist/maplibre-gl.css" />
+  <style>
+    :root {
+      --bg-panel: rgba(255, 255, 255, 0.94);
+      --bg-card: #f8fafc;
+      --border: #e2e8f0;
+      --text-main: #0f172a;
+      --text-sub: #475569;
+      --text-muted: #94a3b8;
+      --primary: #10b981;
+      --primary-hover: #059669;
+      --primary-soft: #ecfdf5;
+      --accent: #0ea5e9;
+      --danger: #ef4444;
+      --danger-soft: #fef2f2;
+      --warning-soft: #fffbeb;
+      --warning-text: #b45309;
+      --shadow-lg: 0 12px 32px -4px rgba(15, 23, 42, 0.14), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      color: var(--text-main);
+      background: #e5e7eb;
+    }
+
+    #map {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Floating Control Panel */
+    .control-panel {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      z-index: 10;
+      width: 370px;
+      max-width: calc(100vw - 32px);
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Header */
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      box-shadow: 0 4px 10px rgba(16, 185, 129, 0.3);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .brand-subtitle {
+      font-size: 12px;
+      color: var(--text-sub);
+      margin-top: 2px;
+    }
+
+    .key-status-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text-sub);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .key-status-btn:hover {
+      border-color: #cbd5e1;
+      background: var(--bg-card);
+    }
+
+    .key-status-btn.missing {
+      background: var(--warning-soft);
+      border-color: #fcd34d;
+      color: var(--warning-text);
+    }
+
+    .key-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--primary);
+    }
+
+    .key-status-btn.missing .key-dot {
+      background: #f59e0b;
+    }
+
+    /* Section Block */
+    .section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .section-hint {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    /* Location Box */
+    .location-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .location-display {
+      flex: 1;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 9px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 0;
+    }
+
+    .location-source {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--primary-hover);
+    }
+
+    .location-coords {
+      font-size: 12.5px;
+      color: var(--text-sub);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .gps-btn {
+      padding: 0 13px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text-main);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .gps-btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: #f0f9ff;
+    }
+
+    .gps-btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    /* Duration Controls */
+    .duration-input-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .duration-slider {
+      flex: 1;
+      accent-color: var(--primary);
+      height: 6px;
+      cursor: pointer;
+    }
+
+    .duration-number-wrap {
+      display: flex;
+      align-items: center;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 5px 9px;
+      width: 84px;
+    }
+
+    .duration-number-wrap:focus-within {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+    }
+
+    .duration-number {
+      width: 100%;
+      border: none;
+      outline: none;
+      font-size: 15px;
+      font-weight: 700;
+      text-align: right;
+      color: var(--text-main);
+      font-variant-numeric: tabular-nums;
+      background: transparent;
+    }
+
+    .duration-unit {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-sub);
+      margin-left: 3px;
+    }
+
+    .preset-chips {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+
+    .chip {
+      padding: 6px 0;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-sub);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .chip:hover {
+      border-color: #cbd5e1;
+      background: var(--bg-card);
+    }
+
+    .chip.active {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary-hover);
+      font-weight: 700;
+    }
+
+    /* Action Buttons */
+    .action-group {
+      display: flex;
+      gap: 8px;
+    }
+
+    .primary-btn {
+      flex: 1;
+      padding: 13px 16px;
+      border: none;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #fff;
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
+      transition: transform 0.12s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+    }
+
+    .primary-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px rgba(16, 185, 129, 0.36);
+    }
+
+    .primary-btn:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .primary-btn:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
+    .reroll-btn {
+      padding: 0 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: #fff;
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .reroll-btn.visible {
+      display: inline-flex;
+    }
+
+    .reroll-btn:hover:not(:disabled) {
+      background: var(--bg-card);
+      border-color: #94a3b8;
+    }
+
+    /* Status / Error Banner */
+    .status-banner {
+      display: none;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      font-size: 12.5px;
+      line-height: 1.45;
+      font-weight: 500;
+    }
+
+    .status-banner.error {
+      display: block;
+      background: var(--danger-soft);
+      border: 1px solid #fecaca;
+      color: #b91c1c;
+    }
+
+    .status-banner.info {
+      display: block;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1d4ed8;
+    }
+
+    /* Route Summary Card */
+    .result-card {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+      background: linear-gradient(180deg, #ecfdf5 0%, #f8fafc 100%);
+      border: 1px solid #a7f3d0;
+      border-radius: var(--radius-md);
+      padding: 14px;
+    }
+
+    .result-card.visible {
+      display: flex;
+    }
+
+    .result-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .result-badge {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--primary-hover);
+      background: #d1fae5;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+
+    .clear-route-btn {
+      border: none;
+      background: transparent;
+      font-size: 12px;
+      color: var(--text-sub);
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    .clear-route-btn:hover {
+      color: var(--danger);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .stat-box {
+      background: #fff;
+      border: 1px solid rgba(16, 185, 129, 0.2);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+    }
+
+    .stat-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-sub);
+    }
+
+    .stat-value {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--text-main);
+      margin-top: 3px;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .result-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-sub);
+      padding-top: 2px;
+      border-top: 1px dashed #cbd5e1;
+    }
+
+    /* Map Hint Pill */
+    .map-hint {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    /* Start Marker Custom Element */
+    .start-marker {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: #10b981;
+      border: 3px solid #ffffff;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.35);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-size: 14px;
+      cursor: grab;
+      position: relative;
+    }
+
+    .start-marker:active {
+      cursor: grabbing;
+    }
+
+    .start-marker::after {
+      content: '';
+      position: absolute;
+      inset: -7px;
+      border-radius: 50%;
+      border: 2px solid rgba(16, 185, 129, 0.45);
+      animation: pulse 2s infinite ease-out;
+      pointer-events: none;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.8); opacity: 0.9; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
+
+    /* Spinner */
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2.5px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: none;
+    }
+
+    .loading .spinner {
+      display: inline-block;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* BYOK API Key Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 23, 42, 0.52);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 430px;
+      background: #fff;
+      border-radius: var(--radius-lg);
+      box-shadow: 0 24px 48px rgba(15, 23, 42, 0.24);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      animation: modalIn 0.18s ease-out;
+    }
+
+    @keyframes modalIn {
+      from { opacity: 0; transform: translateY(8px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .modal-title {
+      font-size: 18px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-close-btn {
+      border: none;
+      background: transparent;
+      font-size: 20px;
+      color: var(--text-muted);
+      cursor: pointer;
+      line-height: 1;
+      padding: 4px;
+    }
+
+    .modal-close-btn:hover {
+      color: var(--text-main);
+    }
+
+    .modal-desc {
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--text-sub);
+    }
+
+    .modal-desc a {
+      color: var(--primary-hover);
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .modal-desc a:hover {
+      text-decoration: underline;
+    }
+
+    .key-input-wrap {
+      display: flex;
+      align-items: center;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 4px 6px 4px 12px;
+      background: var(--bg-card);
+    }
+
+    .key-input-wrap:focus-within {
+      border-color: var(--primary);
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+    }
+
+    .key-input {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-size: 13.5px;
+      padding: 8px 0;
+      color: var(--text-main);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .toggle-vis-btn {
+      border: none;
+      background: transparent;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-sub);
+      cursor: pointer;
+      border-radius: 6px;
+    }
+
+    .toggle-vis-btn:hover {
+      background: #e2e8f0;
+    }
+
+    .modal-note {
+      font-size: 12px;
+      color: var(--text-muted);
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      line-height: 1.45;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    .btn-secondary {
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text-sub);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-card);
+    }
+
+    .btn-danger-outline {
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid #fecaca;
+      background: var(--danger-soft);
+      color: var(--danger);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-right: auto;
+    }
+
+    .btn-danger-outline:hover {
+      background: #fee2e2;
+    }
+
+    .btn-save {
+      padding: 10px 18px;
+      border-radius: var(--radius-sm);
+      border: none;
+      background: var(--primary);
+      color: #fff;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-save:hover {
+      background: var(--primary-hover);
+    }
+
+    /* Mobile Responsive Layout */
+    @media (max-width: 640px) {
+      .control-panel {
+        top: auto;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        width: 100%;
+        max-width: 100%;
+        max-height: 62vh;
+        border-radius: 20px 20px 0 0;
+        padding: 16px;
+        gap: 13px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- Main Floating Control Panel -->
+  <aside class="control-panel" aria-label="산책 경로 설정 패널">
+    <header class="panel-header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">🚶</div>
+        <div>
+          <h1 class="brand-title">SuddenSampo</h1>
+          <p class="brand-subtitle">원점 회귀 즉흥 산책 루프</p>
+        </div>
+      </div>
+      <button type="button" id="openKeyModalBtn" class="key-status-btn" title="OpenRouteService API 키 설정">
+        <span class="key-dot"></span>
+        <span id="keyStatusText">API 키</span>
+      </button>
+    </header>
+
+    <!-- Start/End Point Section -->
+    <section class="section">
+      <div class="section-header">
+        <span>출발 · 도착 지점</span>
+        <span class="section-hint">지도 클릭 또는 핀 드래그 가능</span>
+      </div>
+      <div class="location-row">
+        <div class="location-display">
+          <span id="locationSourceLabel" class="location-source">기본 위치 (서울시청)</span>
+          <span id="locationCoordsLabel" class="location-coords">37.56650, 126.97800</span>
+        </div>
+        <button type="button" id="gpsBtn" class="gps-btn" title="현재 GPS 위치로 이동">
+          📍 현위치
+        </button>
+      </div>
+    </section>
+
+    <!-- Target Walking Time Section -->
+    <section class="section">
+      <div class="section-header">
+        <label for="minutesInput">목표 산책 시간</label>
+        <span id="targetDistHint" class="section-hint">목표 거리 약 2.5 km</span>
+      </div>
+
+      <div class="duration-input-group">
+        <input
+          type="range"
+          id="minutesSlider"
+          class="duration-slider"
+          min="10"
+          max="120"
+          step="5"
+          value="30"
+          aria-label="목표 산책 시간 슬라이더"
+        />
+        <div class="duration-number-wrap">
+          <input
+            type="number"
+            id="minutesInput"
+            class="duration-number"
+            min="5"
+            max="240"
+            step="5"
+            value="30"
+          />
+          <span class="duration-unit">분</span>
+        </div>
+      </div>
+
+      <div class="preset-chips" role="group" aria-label="산책 시간 빠른 선택">
+        <button type="button" class="chip" data-minutes="15">15분</button>
+        <button type="button" class="chip active" data-minutes="30">30분</button>
+        <button type="button" class="chip" data-minutes="45">45분</button>
+        <button type="button" class="chip" data-minutes="60">60분</button>
+        <button type="button" class="chip" data-minutes="90">90분</button>
+      </div>
+    </section>
+
+    <!-- Generate / Re-roll CTA -->
+    <div class="action-group">
+      <button type="button" id="generateBtn" class="primary-btn">
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="generateBtnText">루프 경로 생성하기</span>
+      </button>
+      <button type="button" id="rerollBtn" class="reroll-btn" title="같은 시간으로 다른 방향의 산책 코스 뽑기">
+        🎲 다른 코스
+      </button>
+    </div>
+
+    <!-- Error / Status Message -->
+    <div id="statusBanner" class="status-banner" role="status" aria-live="polite"></div>
+
+    <!-- Route Result Summary -->
+    <section id="resultCard" class="result-card" aria-live="polite">
+      <div class="result-top">
+        <span class="result-badge">✨ 원점 회귀 코스 완성</span>
+        <button type="button" id="clearRouteBtn" class="clear-route-btn">경로 지우기</button>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label">예상 소요 시간</div>
+          <div id="statDuration" class="stat-value">-</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">총 이동 거리</div>
+          <div id="statDistance" class="stat-value">-</div>
+        </div>
+      </div>
+      <div class="result-meta">
+        <span id="statSteps">예상 걸음 수 약 -보</span>
+        <span id="statSeed">코스 시드 #-</span>
+      </div>
+    </section>
+
+    <p class="map-hint">지도를 클릭하면 해당 위치를 기준으로 새 출발점이 지정됩니다.</p>
+  </aside>
+
+  <!-- BYOK API Key Modal -->
+  <div id="keyModalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="keyModalTitle">
+    <div class="modal-card">
+      <div class="modal-title">
+        <span id="keyModalTitle">🔑 OpenRouteService API 키 설정</span>
+        <button type="button" id="closeKeyModalBtn" class="modal-close-btn" aria-label="닫기">&times;</button>
+      </div>
+      <p class="modal-desc">
+        도보 원점 회귀 경로(<code>foot-walking / round_trip</code>)를 생성하려면
+        <a href="https://account.heigit.org" target="_blank" rel="noopener noreferrer">HeiGIT / OpenRouteService 계정 포털</a>에서
+        무료 API 키를 발급받아 입력해 주세요.
+      </p>
+      <div>
+        <div class="key-input-wrap">
+          <input
+            type="password"
+            id="apiKeyInput"
+            class="key-input"
+            placeholder="ORS API 키 붙여넣기 (예: 5b3ce3597851...)"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" id="toggleKeyVisBtn" class="toggle-vis-btn">보기</button>
+        </div>
+      </div>
+      <div class="modal-note">
+        🔒 <strong>BYOK (Bring Your Own Key)</strong>: 입력한 API 키는 외부 서버로 전송되지 않으며, 현재 브라우저의 <code>localStorage</code>에만 저장되어 OpenRouteService 호출 시에만 사용됩니다.
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="deleteKeyBtn" class="btn-danger-outline" style="display: none;">키 삭제</button>
+        <button type="button" id="cancelKeyBtn" class="btn-secondary">나중에</button>
+        <button type="button" id="saveKeyBtn" class="btn-save">저장하기</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/maplibre-gl@^5/dist/maplibre-gl.js"></script>
+  <script>
+    (() => {
+      // --- Constants ---
+      const STORAGE_KEY = 'suddensampo_ors_api_key';
+      const ORS_ENDPOINT = 'https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson';
+      const OPENFREEMAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+      // ORS foot-walking base speed is 5.0 km/h (~83.33 m/min)
+      const WALKING_METERS_PER_MIN = 5000 / 60;
+      const DEFAULT_CENTER = { lng: 126.9780, lat: 37.5665 }; // Seoul City Hall
+
+      // --- State ---
+      let startPoint = { ...DEFAULT_CENTER };
+      let currentSeed = null;
+      let isGenerating = false;
+      let mapReady = false;
+      let currentRouteGeoJSON = null;
+
+      // --- DOM Elements ---
+      const openKeyModalBtn = document.getElementById('openKeyModalBtn');
+      const keyStatusText = document.getElementById('keyStatusText');
+      const locationSourceLabel = document.getElementById('locationSourceLabel');
+      const locationCoordsLabel = document.getElementById('locationCoordsLabel');
+      const gpsBtn = document.getElementById('gpsBtn');
+      const minutesSlider = document.getElementById('minutesSlider');
+      const minutesInput = document.getElementById('minutesInput');
+      const targetDistHint = document.getElementById('targetDistHint');
+      const presetChips = document.querySelectorAll('.chip');
+      const generateBtn = document.getElementById('generateBtn');
+      const generateBtnText = document.getElementById('generateBtnText');
+      const rerollBtn = document.getElementById('rerollBtn');
+      const statusBanner = document.getElementById('statusBanner');
+      const resultCard = document.getElementById('resultCard');
+      const clearRouteBtn = document.getElementById('clearRouteBtn');
+      const statDuration = document.getElementById('statDuration');
+      const statDistance = document.getElementById('statDistance');
+      const statSteps = document.getElementById('statSteps');
+      const statSeed = document.getElementById('statSeed');
+
+      // Modal DOM
+      const keyModalBackdrop = document.getElementById('keyModalBackdrop');
+      const closeKeyModalBtn = document.getElementById('closeKeyModalBtn');
+      const cancelKeyBtn = document.getElementById('cancelKeyBtn');
+      const saveKeyBtn = document.getElementById('saveKeyBtn');
+      const deleteKeyBtn = document.getElementById('deleteKeyBtn');
+      const apiKeyInput = document.getElementById('apiKeyInput');
+      const toggleKeyVisBtn = document.getElementById('toggleKeyVisBtn');
+
+      // --- Safe Storage Wrapper (localStorage + in-memory fallback) ---
+      let memoryKeyFallback = '';
+      const storage = {
+        get(key) {
+          try {
+            return localStorage.getItem(key) || memoryKeyFallback;
+          } catch (_) {
+            return memoryKeyFallback;
+          }
+        },
+        set(key, val) {
+          memoryKeyFallback = val;
+          try {
+            localStorage.setItem(key, val);
+          } catch (_) {
+            // Fallback to session memory if blocked by strict privacy settings
+          }
+        },
+        remove(key) {
+          memoryKeyFallback = '';
+          try {
+            localStorage.removeItem(key);
+          } catch (_) {
+            // Ignore
+          }
+        }
+      };
+
+      // --- API Key Helpers (BYOK) ---
+      function getApiKey() {
+        const raw = storage.get(STORAGE_KEY) || '';
+        return raw.replace(/^Bearer\s+/i, '').trim();
+      }
+
+      function updateKeyStatusUI() {
+        const hasKey = Boolean(getApiKey());
+        if (hasKey) {
+          openKeyModalBtn.classList.remove('missing');
+          keyStatusText.textContent = 'API 키 설정됨';
+        } else {
+          openKeyModalBtn.classList.add('missing');
+          keyStatusText.textContent = 'API 키 입력 필요';
+        }
+      }
+
+      function openKeyModal() {
+        const saved = getApiKey();
+        apiKeyInput.value = saved;
+        apiKeyInput.type = 'password';
+        toggleKeyVisBtn.textContent = '보기';
+        deleteKeyBtn.style.display = saved ? 'inline-block' : 'none';
+        keyModalBackdrop.classList.add('open');
+        setTimeout(() => apiKeyInput.focus(), 50);
+      }
+
+      function closeKeyModal() {
+        keyModalBackdrop.classList.remove('open');
+      }
+
+      openKeyModalBtn.addEventListener('click', openKeyModal);
+      closeKeyModalBtn.addEventListener('click', closeKeyModal);
+      cancelKeyBtn.addEventListener('click', closeKeyModal);
+      keyModalBackdrop.addEventListener('click', (e) => {
+        if (e.target === keyModalBackdrop) closeKeyModal();
+      });
+
+      toggleKeyVisBtn.addEventListener('click', () => {
+        const isHidden = apiKeyInput.type === 'password';
+        apiKeyInput.type = isHidden ? 'text' : 'password';
+        toggleKeyVisBtn.textContent = isHidden ? '숨김' : '보기';
+      });
+
+      saveKeyBtn.addEventListener('click', () => {
+        const cleaned = apiKeyInput.value.replace(/^Bearer\s+/i, '').trim();
+        if (!cleaned) {
+          apiKeyInput.focus();
+          return;
+        }
+        storage.set(STORAGE_KEY, cleaned);
+        updateKeyStatusUI();
+        hideStatus();
+        closeKeyModal();
+      });
+
+      apiKeyInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') saveKeyBtn.click();
+        if (e.key === 'Escape') closeKeyModal();
+      });
+
+      deleteKeyBtn.addEventListener('click', () => {
+        storage.remove(STORAGE_KEY);
+        apiKeyInput.value = '';
+        updateKeyStatusUI();
+        closeKeyModal();
+        showStatus('저장된 OpenRouteService API 키가 삭제되었습니다.', 'info');
+      });
+
+      // --- Status Banner Helpers ---
+      function showStatus(message, type = 'error') {
+        statusBanner.textContent = message;
+        statusBanner.className = `status-banner ${type}`;
+      }
+
+      function hideStatus() {
+        statusBanner.textContent = '';
+        statusBanner.className = 'status-banner';
+      }
+
+      // --- Formatting Helpers ---
+      function formatDuration(seconds) {
+        const totalMin = Math.max(1, Math.round(seconds / 60));
+        if (totalMin < 60) {
+          return `${totalMin}분`;
+        }
+        const hrs = Math.floor(totalMin / 60);
+        const mins = totalMin % 60;
+        return mins > 0 ? `${hrs}시간 ${mins}분` : `${hrs}시간`;
+      }
+
+      function formatDistance(meters) {
+        if (meters < 1000) {
+          return `${Math.round(meters)} m`;
+        }
+        return `${(meters / 1000).toFixed(2)} km`;
+      }
+
+      // --- Duration Sync ---
+      function syncDurationUI(minutes) {
+        const clamped = Math.min(240, Math.max(5, Number(minutes) || 30));
+        minutesInput.value = clamped;
+        minutesSlider.value = Math.min(120, Math.max(10, clamped));
+
+        const estMeters = clamped * WALKING_METERS_PER_MIN;
+        targetDistHint.textContent = `목표 거리 약 ${formatDistance(estMeters)}`;
+
+        presetChips.forEach((chip) => {
+          chip.classList.toggle('active', Number(chip.dataset.minutes) === clamped);
+        });
+      }
+
+      minutesSlider.addEventListener('input', (e) => {
+        syncDurationUI(e.target.value);
+      });
+
+      minutesInput.addEventListener('change', (e) => {
+        syncDurationUI(e.target.value);
+      });
+
+      minutesInput.addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        if (val >= 5 && val <= 240) {
+          minutesSlider.value = Math.min(120, Math.max(10, val));
+          targetDistHint.textContent = `목표 거리 약 ${formatDistance(val * WALKING_METERS_PER_MIN)}`;
+          presetChips.forEach((chip) => {
+            chip.classList.toggle('active', Number(chip.dataset.minutes) === val);
+          });
+        }
+      });
+
+      presetChips.forEach((chip) => {
+        chip.addEventListener('click', () => {
+          syncDurationUI(Number(chip.dataset.minutes));
+        });
+      });
+
+      // --- Initialize MapLibre GL JS with OpenFreeMap ---
+      const map = new maplibregl.Map({
+        container: 'map',
+        style: OPENFREEMAP_STYLE,
+        center: [startPoint.lng, startPoint.lat],
+        zoom: 14.2,
+        attributionControl: true
+      });
+
+      map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+
+      // Draggable Start/End Marker
+      const markerEl = document.createElement('div');
+      markerEl.className = 'start-marker';
+      markerEl.title = '출발 · 도착 지점 (드래그하여 이동 가능)';
+      markerEl.innerHTML = '🚩';
+
+      const startMarker = new maplibregl.Marker({
+        element: markerEl,
+        draggable: true
+      })
+        .setLngLat([startPoint.lng, startPoint.lat])
+        .addTo(map);
+
+      function setStartLocation(lng, lat, sourceText, shouldFly = false) {
+        startPoint = { lng, lat };
+        startMarker.setLngLat([lng, lat]);
+        locationSourceLabel.textContent = sourceText;
+        locationCoordsLabel.textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        if (shouldFly) {
+          map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 14.8), speed: 1.4 });
+        }
+      }
+
+      startMarker.on('dragend', () => {
+        const pos = startMarker.getLngLat();
+        setStartLocation(pos.lng, pos.lat, '핀 드래그 지정 위치', false);
+      });
+
+      map.on('click', (e) => {
+        setStartLocation(e.lngLat.lng, e.lngLat.lat, '지도 클릭 위치', false);
+      });
+
+      // Create directional chevron image for the route line
+      function createRouteArrowImage() {
+        const size = 28;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(9, 7);
+        ctx.lineTo(19, 14);
+        ctx.lineTo(9, 21);
+        ctx.stroke();
+
+        return ctx.getImageData(0, 0, size, size);
+      }
+
+      function ensureRouteLayers() {
+        if (!map.hasImage('route-arrow')) {
+          map.addImage('route-arrow', createRouteArrowImage());
+        }
+
+        if (!map.getSource('walk-route')) {
+          map.addSource('walk-route', {
+            type: 'geojson',
+            data: currentRouteGeoJSON || {
+              type: 'FeatureCollection',
+              features: []
+            }
+          });
+        }
+
+        if (!map.getLayer('walk-route-casing')) {
+          map.addLayer({
+            id: 'walk-route-casing',
+            type: 'line',
+            source: 'walk-route',
+            layout: {
+              'line-join': 'round',
+              'line-cap': 'round'
+            },
+            paint: {
+              'line-color': '#064e3b',
+              'line-width': 9,
+              'line-opacity': 0.32
+            }
+          });
+        }
+
+        if (!map.getLayer('walk-route-line')) {
+          map.addLayer({
+            id: 'walk-route-line',
+            type: 'line',
+            source: 'walk-route',
+            layout: {
+              'line-join': 'round',
+              'line-cap': 'round'
+            },
+            paint: {
+              'line-color': '#10b981',
+              'line-width': 5.5,
+              'line-opacity': 0.95
+            }
+          });
+        }
+
+        if (!map.getLayer('walk-route-arrows')) {
+          map.addLayer({
+            id: 'walk-route-arrows',
+            type: 'symbol',
+            source: 'walk-route',
+            layout: {
+              'symbol-placement': 'line',
+              'symbol-spacing': 95,
+              'icon-image': 'route-arrow',
+              'icon-size': 0.75,
+              'icon-allow-overlap': true
+            }
+          });
+        }
+      }
+
+      map.on('load', () => {
+        mapReady = true;
+        ensureRouteLayers();
+      });
+
+      // --- GPS Geolocation ---
+      function locateUser(silentOnFail = false) {
+        if (!navigator.geolocation) {
+          if (!silentOnFail) {
+            showStatus('이 브라우저에서는 GPS 위치 기능을 지원하지 않습니다. 지도를 직접 클릭해 주세요.', 'error');
+          }
+          return;
+        }
+
+        gpsBtn.disabled = true;
+        gpsBtn.textContent = '📡 확인 중...';
+
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            gpsBtn.disabled = false;
+            gpsBtn.textContent = '📍 현위치';
+            hideStatus();
+            setStartLocation(
+              pos.coords.longitude,
+              pos.coords.latitude,
+              '현재 GPS 위치',
+              true
+            );
+          },
+          (err) => {
+            gpsBtn.disabled = false;
+            gpsBtn.textContent = '📍 현위치';
+            if (!silentOnFail) {
+              let msg = '현재 위치를 가져오지 못했습니다. 지도를 클릭하여 출발점을 설정해 주세요.';
+              if (!window.isSecureContext) {
+                msg = '파일 직접 열기(file://) 환경에서는 브라우저가 GPS를 제한할 수 있습니다. localhost로 실행하거나 지도를 직접 클릭해 주세요.';
+              } else if (err.code === 1) {
+                msg = '위치 권한이 거부되었습니다. 브라우저 권한을 허용하거나 지도를 직접 클릭해 주세요.';
+              } else if (err.code === 3) {
+                msg = 'GPS 응답 시간이 초과되었습니다. 실외에서 다시 시도하거나 지도를 클릭해 주세요.';
+              }
+              showStatus(msg, 'error');
+            }
+          },
+          {
+            enableHighAccuracy: true,
+            timeout: 8000,
+            maximumAge: 60000
+          }
+        );
+      }
+
+      gpsBtn.addEventListener('click', () => locateUser(false));
+
+      // --- Fit Route Bounds Responsively ---
+      function fitRouteBounds(coordinates) {
+        if (!coordinates || !coordinates.length) return;
+        const bounds = coordinates.reduce(
+          (acc, coord) => acc.extend([coord[0], coord[1]]),
+          new maplibregl.LngLatBounds([coordinates[0][0], coordinates[0][1]], [coordinates[0][0], coordinates[0][1]])
+        );
+
+        const isMobile = window.innerWidth <= 640;
+        const padding = isMobile
+          ? { top: 48, right: 40, bottom: Math.round(window.innerHeight * 0.56), left: 40 }
+          : { top: 64, right: 64, bottom: 64, left: 420 };
+
+        map.fitBounds(bounds, { padding, duration: 900, maxZoom: 16.5 });
+      }
+
+      // --- Clear Route ---
+      function clearRoute() {
+        currentRouteGeoJSON = null;
+        if (mapReady && map.getSource('walk-route')) {
+          map.getSource('walk-route').setData({
+            type: 'FeatureCollection',
+            features: []
+          });
+        }
+        resultCard.classList.remove('visible');
+        rerollBtn.classList.remove('visible');
+      }
+
+      clearRouteBtn.addEventListener('click', clearRoute);
+
+      // --- Generate Round-Trip Walking Route ---
+      async function generateLoopRoute() {
+        if (isGenerating) return;
+
+        const apiKey = getApiKey();
+        if (!apiKey) {
+          openKeyModal();
+          showStatus('먼저 OpenRouteService API 키를 입력해 주세요.', 'info');
+          return;
+        }
+
+        const minutes = Math.min(240, Math.max(5, Number(minutesInput.value) || 30));
+        syncDurationUI(minutes);
+
+        // Calculate target loop distance in meters (minimum 400m for valid ORS round_trip)
+        const targetLength = Math.max(400, Math.round(minutes * WALKING_METERS_PER_MIN));
+        const shapingPoints = minutes <= 20 ? 3 : minutes <= 55 ? 4 : 5;
+
+        // Pick a new seed different from the previous one
+        let nextSeed = Math.floor(Math.random() * 90000) + 10000;
+        if (nextSeed === currentSeed) nextSeed += 1;
+        currentSeed = nextSeed;
+
+        isGenerating = true;
+        hideStatus();
+        generateBtn.disabled = true;
+        rerollBtn.disabled = true;
+        generateBtn.classList.add('loading');
+        generateBtnText.textContent = '산책로 탐색 중...';
+
+        try {
+          const response = await fetch(ORS_ENDPOINT, {
+            method: 'POST',
+            headers: {
+              'Accept': 'application/json, application/geo+json',
+              'Content-Type': 'application/json',
+              'Authorization': apiKey
+            },
+            body: JSON.stringify({
+              coordinates: [[startPoint.lng, startPoint.lat]],
+              options: {
+                round_trip: {
+                  length: targetLength,
+                  points: shapingPoints,
+                  seed: currentSeed
+                }
+              }
+            })
+          });
+
+          if (!response.ok) {
+            let errDetail = '';
+            try {
+              const errJson = await response.json();
+              errDetail = errJson?.error?.message || errJson?.message || '';
+            } catch (_) {
+              // ignore json parse failure
+            }
+
+            if (response.status === 401 || response.status === 403) {
+              openKeyModal();
+              throw new Error('API 키가 유효하지 않거나 권한이 없습니다. 키를 다시 확인해 주세요.');
+            }
+            if (response.status === 429) {
+              throw new Error('OpenRouteService 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.');
+            }
+            if (errDetail.toLowerCase().includes('routable point')) {
+              throw new Error('선택한 지점 근처에서 도보 가능한 길을 찾을 수 없습니다. 도로·산책로 근처를 클릭해 주세요.');
+            }
+            throw new Error(errDetail ? `경로 생성 실패: ${errDetail}` : `API 요청 오류가 발생했습니다 (HTTP ${response.status}).`);
+          }
+
+          const geojson = await response.json();
+          const feature = geojson?.features?.[0];
+          const summary = feature?.properties?.summary;
+          const coordinates = feature?.geometry?.coordinates;
+
+          if (!feature || !summary || !coordinates?.length) {
+            throw new Error('유효한 산책 경로 데이터를 받지 못했습니다. 다른 위치를 선택해 보세요.');
+          }
+
+          currentRouteGeoJSON = geojson;
+          if (mapReady) {
+            ensureRouteLayers();
+            map.getSource('walk-route').setData(geojson);
+          }
+
+          // Update Summary UI
+          statDuration.textContent = formatDuration(summary.duration);
+          statDistance.textContent = formatDistance(summary.distance);
+          const estimatedSteps = Math.round(summary.distance / 0.7);
+          statSteps.textContent = `예상 걸음 수 약 ${estimatedSteps.toLocaleString('ko-KR')}보`;
+          statSeed.textContent = `코스 시드 #${currentSeed}`;
+
+          resultCard.classList.add('visible');
+          rerollBtn.classList.add('visible');
+
+          fitRouteBounds(coordinates);
+        } catch (err) {
+          if (err instanceof TypeError) {
+            showStatus('네트워크 연결 또는 CORS 오류가 발생했습니다. 인터넷 연결과 API 키를 확인해 주세요.', 'error');
+          } else {
+            showStatus(err.message || '경로 생성 중 알 수 없는 오류가 발생했습니다.', 'error');
+          }
+        } finally {
+          isGenerating = false;
+          generateBtn.disabled = false;
+          rerollBtn.disabled = false;
+          generateBtn.classList.remove('loading');
+          generateBtnText.textContent = '루프 경로 생성하기';
+        }
+      }
+
+      generateBtn.addEventListener('click', generateLoopRoute);
+      rerollBtn.addEventListener('click', generateLoopRoute);
+
+      // --- Initial Boot ---
+      updateKeyStatusUI();
+      syncDurationUI(30);
+
+      // Prompt for BYOK key immediately if not yet stored
+      if (!getApiKey()) {
+        openKeyModal();
+      }
+
+      // Silently attempt initial GPS positioning if available
+      locateUser(true);
+    })();
+  </script>
+</body>
+</html>
