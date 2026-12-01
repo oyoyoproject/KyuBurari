@@ -7,6 +7,9 @@
   const OPENFREEMAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
   // ORS foot-walking base speed is 5.0 km/h (~83.33 m/min)
   const WALKING_METERS_PER_MIN = 5000 / 60;
+  // Pre-compensate for ~1.25x urban street grid detour vs straight-line polygon perimeter
+  const DETOUR_FACTOR = 0.8;
+  const MIN_LOOP_LENGTH = 300;
   const DEFAULT_CENTER = { lng: 126.9780, lat: 37.5665 }; // Seoul City Hall
 
   // --- State ---
@@ -201,7 +204,7 @@
     minutesSlider.value = Math.min(120, Math.max(10, clamped));
 
     const estMeters = clamped * WALKING_METERS_PER_MIN;
-    targetDistHint.textContent = `목표 거리 약 ${formatDistance(estMeters)}`;
+    targetDistHint.textContent = `약 ${formatDistance(estMeters)} 이내`;
 
     presetChips.forEach((chip) => {
       chip.classList.toggle('active', Number(chip.dataset.minutes) === clamped);
@@ -220,7 +223,7 @@
     const val = Number(e.target.value);
     if (val >= 5 && val <= 240) {
       minutesSlider.value = Math.min(120, Math.max(10, val));
-      targetDistHint.textContent = `목표 거리 약 ${formatDistance(val * WALKING_METERS_PER_MIN)}`;
+      targetDistHint.textContent = `약 ${formatDistance(val * WALKING_METERS_PER_MIN)} 이내`;
       presetChips.forEach((chip) => {
         chip.classList.toggle('active', Number(chip.dataset.minutes) === val);
       });
@@ -447,6 +450,61 @@
 
   clearRouteBtn.addEventListener('click', clearRoute);
 
+  // --- ORS Round-Trip API Call Helper ---
+  async function fetchRoundTripGeoJSON(apiKey, length, points, seed) {
+    const response = await fetch(ORS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json, application/geo+json',
+        'Content-Type': 'application/json',
+        'Authorization': apiKey
+      },
+      body: JSON.stringify({
+        coordinates: [[startPoint.lng, startPoint.lat]],
+        options: {
+          round_trip: {
+            length,
+            points,
+            seed
+          }
+        }
+      })
+    });
+
+    if (!response.ok) {
+      let errDetail = '';
+      try {
+        const errJson = await response.json();
+        errDetail = errJson?.error?.message || errJson?.message || '';
+      } catch (_) {
+        // ignore json parse failure
+      }
+
+      if (response.status === 401 || response.status === 403) {
+        openKeyModal();
+        throw new Error('API 키가 유효하지 않거나 권한이 없습니다. 키를 다시 확인해 주세요.');
+      }
+      if (response.status === 429) {
+        throw new Error('OpenRouteService 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.');
+      }
+      if (errDetail.toLowerCase().includes('routable point')) {
+        throw new Error('선택한 지점 근처에서 도보 가능한 길을 찾을 수 없습니다. 도로·산책로 근처를 클릭해 주세요.');
+      }
+      throw new Error(errDetail ? `경로 생성 실패: ${errDetail}` : `API 요청 오류가 발생했습니다 (HTTP ${response.status}).`);
+    }
+
+    const geojson = await response.json();
+    const feature = geojson?.features?.[0];
+    const summary = feature?.properties?.summary;
+    const coordinates = feature?.geometry?.coordinates;
+
+    if (!feature || !summary || !coordinates?.length) {
+      throw new Error('유효한 산책 경로 데이터를 받지 못했습니다. 다른 위치를 선택해 보세요.');
+    }
+
+    return geojson;
+  }
+
   // --- Generate Round-Trip Walking Route ---
   async function generateLoopRoute() {
     if (isGenerating) return;
@@ -461,8 +519,12 @@
     const minutes = Math.min(240, Math.max(5, Number(minutesInput.value) || 30));
     syncDurationUI(minutes);
 
-    // Calculate target loop distance in meters (minimum 400m for valid ORS round_trip)
-    const targetLength = Math.max(400, Math.round(minutes * WALKING_METERS_PER_MIN));
+    const targetSeconds = minutes * 60;
+    // Apply 0.8x detour compensation so actual road distance lands near or within target time
+    const initialLength = Math.max(
+      MIN_LOOP_LENGTH,
+      Math.round(minutes * WALKING_METERS_PER_MIN * DETOUR_FACTOR)
+    );
     const shapingPoints = minutes <= 20 ? 3 : minutes <= 55 ? 4 : 5;
 
     // Pick a new seed different from the previous one
@@ -478,55 +540,30 @@
     generateBtnText.textContent = '산책로 탐색 중...';
 
     try {
-      const response = await fetch(ORS_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          'Accept': 'application/json, application/geo+json',
-          'Content-Type': 'application/json',
-          'Authorization': apiKey
-        },
-        body: JSON.stringify({
-          coordinates: [[startPoint.lng, startPoint.lat]],
-          options: {
-            round_trip: {
-              length: targetLength,
-              points: shapingPoints,
-              seed: currentSeed
+      let geojson = await fetchRoundTripGeoJSON(apiKey, initialLength, shapingPoints, currentSeed);
+      let summary = geojson.features[0].properties.summary;
+
+      // If returned duration still exceeds target minutes (rounded), shrink proportionally once with same seed
+      if (Math.round(summary.duration / 60) > minutes && initialLength > MIN_LOOP_LENGTH) {
+        const shrinkRatio = (targetSeconds * 0.93) / summary.duration;
+        const retryLength = Math.max(MIN_LOOP_LENGTH, Math.round(initialLength * shrinkRatio));
+
+        if (retryLength < initialLength) {
+          generateBtnText.textContent = '시간에 맞춰 경로 조정 중...';
+          try {
+            const retryGeoJSON = await fetchRoundTripGeoJSON(apiKey, retryLength, shapingPoints, currentSeed);
+            const retrySummary = retryGeoJSON.features[0].properties.summary;
+            if (retrySummary.duration < summary.duration) {
+              geojson = retryGeoJSON;
+              summary = retrySummary;
             }
+          } catch (_) {
+            // Keep initial valid route if retry hits rate limit or snapping issue
           }
-        })
-      });
-
-      if (!response.ok) {
-        let errDetail = '';
-        try {
-          const errJson = await response.json();
-          errDetail = errJson?.error?.message || errJson?.message || '';
-        } catch (_) {
-          // ignore json parse failure
         }
-
-        if (response.status === 401 || response.status === 403) {
-          openKeyModal();
-          throw new Error('API 키가 유효하지 않거나 권한이 없습니다. 키를 다시 확인해 주세요.');
-        }
-        if (response.status === 429) {
-          throw new Error('OpenRouteService 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.');
-        }
-        if (errDetail.toLowerCase().includes('routable point')) {
-          throw new Error('선택한 지점 근처에서 도보 가능한 길을 찾을 수 없습니다. 도로·산책로 근처를 클릭해 주세요.');
-        }
-        throw new Error(errDetail ? `경로 생성 실패: ${errDetail}` : `API 요청 오류가 발생했습니다 (HTTP ${response.status}).`);
       }
 
-      const geojson = await response.json();
-      const feature = geojson?.features?.[0];
-      const summary = feature?.properties?.summary;
-      const coordinates = feature?.geometry?.coordinates;
-
-      if (!feature || !summary || !coordinates?.length) {
-        throw new Error('유효한 산책 경로 데이터를 받지 못했습니다. 다른 위치를 선택해 보세요.');
-      }
+      const coordinates = geojson.features[0].geometry.coordinates;
 
       currentRouteGeoJSON = geojson;
       if (mapReady) {
