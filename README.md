@@ -1,1 +1,1 @@
-# SuddenSampo
+# KyuBurari
