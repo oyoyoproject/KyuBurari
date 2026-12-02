@@ -1,6 +1,8 @@
 (() => {
   'use strict';
 
+  const { t, formatDuration, formatNumber, applyTranslations, setLanguage, getLanguage } = window.KyuI18n;
+
   // --- Constants ---
   const STORAGE_KEY = 'kyuburari_ors_api_key';
   const ORS_ENDPOINT = 'https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson';
@@ -14,12 +16,15 @@
 
   // --- State ---
   let startPoint = { ...DEFAULT_CENTER };
+  let locationSourceKey = 'location.default';
   let currentSeed = null;
+  let lastSummary = null;
   let isGenerating = false;
   let mapReady = false;
   let currentRouteGeoJSON = null;
 
   // --- DOM Elements ---
+  const langSelect = document.getElementById('langSelect');
   const openKeyModalBtn = document.getElementById('openKeyModalBtn');
   const keyStatusText = document.getElementById('keyStatusText');
   const locationSourceLabel = document.getElementById('locationSourceLabel');
@@ -107,10 +112,10 @@
     const hasKey = Boolean(getApiKey());
     if (hasKey) {
       openKeyModalBtn.classList.remove('missing');
-      keyStatusText.textContent = 'API 키 설정됨';
+      keyStatusText.textContent = t('key.set');
     } else {
       openKeyModalBtn.classList.add('missing');
-      keyStatusText.textContent = 'API 키 입력 필요';
+      keyStatusText.textContent = t('key.missing');
     }
   }
 
@@ -119,7 +124,7 @@
     const cleaned = (value || '').replace(/^Bearer\s+/i, '').trim();
     apiKeyInput.value = cleaned;
     apiKeyInput.type = 'password';
-    toggleKeyVisBtn.textContent = '보기';
+    toggleKeyVisBtn.textContent = t('modal.show');
     persistKeyCheckbox.checked = cleaned ? persisted : true;
     deleteKeyBtn.style.display = cleaned ? 'inline-block' : 'none';
     keyModalBackdrop.classList.add('open');
@@ -140,7 +145,7 @@
   toggleKeyVisBtn.addEventListener('click', () => {
     const isHidden = apiKeyInput.type === 'password';
     apiKeyInput.type = isHidden ? 'text' : 'password';
-    toggleKeyVisBtn.textContent = isHidden ? '숨김' : '보기';
+    toggleKeyVisBtn.textContent = isHidden ? t('modal.hide') : t('modal.show');
   });
 
   saveKeyBtn.addEventListener('click', () => {
@@ -165,7 +170,7 @@
     apiKeyInput.value = '';
     updateKeyStatusUI();
     closeKeyModal();
-    showStatus('저장된 OpenRouteService API 키가 삭제되었습니다.', 'info');
+    showStatus(t('status.keyDeleted'), 'info');
   });
 
   // --- Status Banner Helpers ---
@@ -180,16 +185,6 @@
   }
 
   // --- Formatting Helpers ---
-  function formatDuration(seconds) {
-    const totalMin = Math.max(1, Math.round(seconds / 60));
-    if (totalMin < 60) {
-      return `${totalMin}분`;
-    }
-    const hrs = Math.floor(totalMin / 60);
-    const mins = totalMin % 60;
-    return mins > 0 ? `${hrs}시간 ${mins}분` : `${hrs}시간`;
-  }
-
   function formatDistance(meters) {
     if (meters < 1000) {
       return `${Math.round(meters)} m`;
@@ -204,7 +199,7 @@
     minutesSlider.value = Math.min(120, Math.max(10, clamped));
 
     const estMeters = clamped * WALKING_METERS_PER_MIN;
-    targetDistHint.textContent = `약 ${formatDistance(estMeters)} 이내`;
+    targetDistHint.textContent = t('duration.hintMax', { dist: formatDistance(estMeters) });
 
     presetChips.forEach((chip) => {
       chip.classList.toggle('active', Number(chip.dataset.minutes) === clamped);
@@ -223,7 +218,7 @@
     const val = Number(e.target.value);
     if (val >= 5 && val <= 240) {
       minutesSlider.value = Math.min(120, Math.max(10, val));
-      targetDistHint.textContent = `약 ${formatDistance(val * WALKING_METERS_PER_MIN)} 이내`;
+      targetDistHint.textContent = t('duration.hintMax', { dist: formatDistance(val * WALKING_METERS_PER_MIN) });
       presetChips.forEach((chip) => {
         chip.classList.toggle('active', Number(chip.dataset.minutes) === val);
       });
@@ -250,7 +245,7 @@
   // Draggable Start/End Marker
   const markerEl = document.createElement('div');
   markerEl.className = 'start-marker';
-  markerEl.title = '출발 · 도착 지점 (드래그하여 이동 가능)';
+  markerEl.title = t('location.markerTitle');
   markerEl.textContent = '🚩';
 
   const startMarker = new maplibregl.Marker({
@@ -260,10 +255,11 @@
     .setLngLat([startPoint.lng, startPoint.lat])
     .addTo(map);
 
-  function setStartLocation(lng, lat, sourceText, shouldFly = false) {
+  function setStartLocation(lng, lat, sourceKey, shouldFly = false) {
     startPoint = { lng, lat };
+    locationSourceKey = sourceKey;
     startMarker.setLngLat([lng, lat]);
-    locationSourceLabel.textContent = sourceText;
+    locationSourceLabel.textContent = t(sourceKey);
     locationCoordsLabel.textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
     if (shouldFly) {
       map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 14.8), speed: 1.4 });
@@ -272,11 +268,11 @@
 
   startMarker.on('dragend', () => {
     const pos = startMarker.getLngLat();
-    setStartLocation(pos.lng, pos.lat, '핀 드래그 지정 위치', false);
+    setStartLocation(pos.lng, pos.lat, 'location.drag', false);
   });
 
   map.on('click', (e) => {
-    setStartLocation(e.lngLat.lng, e.lngLat.lat, '지도 클릭 위치', false);
+    setStartLocation(e.lngLat.lng, e.lngLat.lat, 'location.click', false);
   });
 
   // Create directional chevron image for the route line
@@ -374,37 +370,37 @@
   function locateUser(silentOnFail = false) {
     if (!navigator.geolocation) {
       if (!silentOnFail) {
-        showStatus('이 브라우저에서는 GPS 위치 기능을 지원하지 않습니다. 지도를 직접 클릭해 주세요.', 'error');
+        showStatus(t('status.geoUnsupported'), 'error');
       }
       return;
     }
 
     gpsBtn.disabled = true;
-    gpsBtn.textContent = '📡 확인 중...';
+    gpsBtn.textContent = t('location.gpsBtnLoading');
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         gpsBtn.disabled = false;
-        gpsBtn.textContent = '📍 현위치';
+        gpsBtn.textContent = t('location.gpsBtn');
         hideStatus();
         setStartLocation(
           pos.coords.longitude,
           pos.coords.latitude,
-          '현재 GPS 위치',
+          'location.gps',
           true
         );
       },
       (err) => {
         gpsBtn.disabled = false;
-        gpsBtn.textContent = '📍 현위치';
+        gpsBtn.textContent = t('location.gpsBtn');
         if (!silentOnFail) {
-          let msg = '현재 위치를 가져오지 못했습니다. 지도를 클릭하여 출발점을 설정해 주세요.';
+          let msg = t('status.geoGeneric');
           if (!window.isSecureContext) {
-            msg = '보안 연결(HTTPS 또는 localhost)이 아닌 환경에서는 브라우저가 GPS를 제한합니다. 지도를 직접 클릭해 주세요.';
+            msg = t('status.geoInsecure');
           } else if (err.code === 1) {
-            msg = '위치 권한이 거부되었습니다. 브라우저 권한을 허용하거나 지도를 직접 클릭해 주세요.';
+            msg = t('status.geoDenied');
           } else if (err.code === 3) {
-            msg = 'GPS 응답 시간이 초과되었습니다. 실외에서 다시 시도하거나 지도를 클릭해 주세요.';
+            msg = t('status.geoTimeout');
           }
           showStatus(msg, 'error');
         }
@@ -438,6 +434,7 @@
   // --- Clear Route ---
   function clearRoute() {
     currentRouteGeoJSON = null;
+    lastSummary = null;
     if (mapReady && map.getSource('walk-route')) {
       map.getSource('walk-route').setData({
         type: 'FeatureCollection',
@@ -446,6 +443,15 @@
     }
     resultCard.classList.remove('visible');
     rerollBtn.classList.remove('visible');
+  }
+
+  function renderRouteSummary() {
+    if (!lastSummary) return;
+    statDuration.textContent = formatDuration(lastSummary.duration);
+    statDistance.textContent = formatDistance(lastSummary.distance);
+    const estimatedSteps = Math.round(lastSummary.distance / 0.7);
+    statSteps.textContent = t('result.steps', { steps: formatNumber(estimatedSteps) });
+    statSeed.textContent = t('result.seed', { seed: currentSeed });
   }
 
   clearRouteBtn.addEventListener('click', clearRoute);
@@ -482,15 +488,15 @@
 
       if (response.status === 401 || response.status === 403) {
         openKeyModal();
-        throw new Error('API 키가 유효하지 않거나 권한이 없습니다. 키를 다시 확인해 주세요.');
+        throw new Error(t('status.apiUnauthorized'));
       }
       if (response.status === 429) {
-        throw new Error('OpenRouteService 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.');
+        throw new Error(t('status.apiRateLimit'));
       }
       if (errDetail.toLowerCase().includes('routable point')) {
-        throw new Error('선택한 지점 근처에서 도보 가능한 길을 찾을 수 없습니다. 도로·산책로 근처를 클릭해 주세요.');
+        throw new Error(t('status.apiNoRoutable'));
       }
-      throw new Error(errDetail ? `경로 생성 실패: ${errDetail}` : `API 요청 오류가 발생했습니다 (HTTP ${response.status}).`);
+      throw new Error(errDetail ? t('status.apiFailedWithDetail', { detail: errDetail }) : t('status.apiHttpError', { status: response.status }));
     }
 
     const geojson = await response.json();
@@ -499,7 +505,7 @@
     const coordinates = feature?.geometry?.coordinates;
 
     if (!feature || !summary || !coordinates?.length) {
-      throw new Error('유효한 산책 경로 데이터를 받지 못했습니다. 다른 위치를 선택해 보세요.');
+      throw new Error(t('status.apiInvalidData'));
     }
 
     return geojson;
@@ -512,7 +518,7 @@
     const apiKey = getApiKey();
     if (!apiKey) {
       openKeyModal();
-      showStatus('먼저 OpenRouteService API 키를 입력해 주세요.', 'info');
+      showStatus(t('status.keyRequired'), 'info');
       return;
     }
 
@@ -537,7 +543,7 @@
     generateBtn.disabled = true;
     rerollBtn.disabled = true;
     generateBtn.classList.add('loading');
-    generateBtnText.textContent = '산책로 탐색 중...';
+    generateBtnText.textContent = t('action.generating');
 
     try {
       let geojson = await fetchRoundTripGeoJSON(apiKey, initialLength, shapingPoints, currentSeed);
@@ -549,7 +555,7 @@
         const retryLength = Math.max(MIN_LOOP_LENGTH, Math.round(initialLength * shrinkRatio));
 
         if (retryLength < initialLength) {
-          generateBtnText.textContent = '시간에 맞춰 경로 조정 중...';
+          generateBtnText.textContent = t('action.adjusting');
           try {
             const retryGeoJSON = await fetchRoundTripGeoJSON(apiKey, retryLength, shapingPoints, currentSeed);
             const retrySummary = retryGeoJSON.features[0].properties.summary;
@@ -566,17 +572,14 @@
       const coordinates = geojson.features[0].geometry.coordinates;
 
       currentRouteGeoJSON = geojson;
+      lastSummary = summary;
       if (mapReady) {
         ensureRouteLayers();
         map.getSource('walk-route').setData(geojson);
       }
 
       // Update Summary UI
-      statDuration.textContent = formatDuration(summary.duration);
-      statDistance.textContent = formatDistance(summary.distance);
-      const estimatedSteps = Math.round(summary.distance / 0.7);
-      statSteps.textContent = `예상 걸음 수 약 ${estimatedSteps.toLocaleString('ko-KR')}보`;
-      statSeed.textContent = `코스 시드 #${currentSeed}`;
+      renderRouteSummary();
 
       resultCard.classList.add('visible');
       rerollBtn.classList.add('visible');
@@ -584,25 +587,41 @@
       fitRouteBounds(coordinates);
     } catch (err) {
       if (err instanceof TypeError) {
-        showStatus('네트워크 연결 또는 CORS 오류가 발생했습니다. 인터넷 연결과 API 키를 확인해 주세요.', 'error');
+        showStatus(t('status.networkError'), 'error');
       } else {
-        showStatus(err.message || '경로 생성 중 알 수 없는 오류가 발생했습니다.', 'error');
+        showStatus(err.message || t('status.unknownError'), 'error');
       }
     } finally {
       isGenerating = false;
       generateBtn.disabled = false;
       rerollBtn.disabled = false;
       generateBtn.classList.remove('loading');
-      generateBtnText.textContent = '루프 경로 생성하기';
+      generateBtnText.textContent = t('action.generate');
     }
   }
 
   generateBtn.addEventListener('click', generateLoopRoute);
   rerollBtn.addEventListener('click', generateLoopRoute);
 
+  function refreshDynamicText() {
+    updateKeyStatusUI();
+    locationSourceLabel.textContent = t(locationSourceKey);
+    markerEl.title = t('location.markerTitle');
+    syncDurationUI(minutesInput.value);
+    renderRouteSummary();
+    toggleKeyVisBtn.textContent = apiKeyInput.type === 'password' ? t('modal.show') : t('modal.hide');
+    gpsBtn.textContent = gpsBtn.disabled ? t('location.gpsBtnLoading') : t('location.gpsBtn');
+  }
+
+  langSelect.addEventListener('change', (e) => {
+    setLanguage(e.target.value);
+    refreshDynamicText();
+  });
+
   // --- Initial Boot ---
-  updateKeyStatusUI();
-  syncDurationUI(30);
+  langSelect.value = getLanguage();
+  applyTranslations();
+  refreshDynamicText();
 
   // Prompt for BYOK key immediately if not yet stored
   if (!getApiKey()) {
