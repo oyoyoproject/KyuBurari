@@ -1,0 +1,30 @@
+{
+  "name": "KyuBurari",
+  "short_name": "KyuBurari",
+  "description": "Spontaneous round-trip walk loop generator.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#186A43",
+  "icons": [
+    {
+      "src": "icons/kyuburari-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/kyuburari-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/kyuburari.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
