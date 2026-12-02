@@ -18,7 +18,6 @@
   <aside class="control-panel" data-i18n-aria-label="panel.ariaLabel" aria-label="산책 경로 설정 패널">
     <header class="panel-header">
       <div class="brand">
-        <div class="brand-icon" aria-hidden="true">🚶</div>
         <div>
           <h1 class="brand-title">KyuBurari</h1>
           <p class="brand-subtitle" data-i18n="app.subtitle">원점 회귀 즉흥 산책 루프</p>
@@ -38,15 +37,11 @@
     </header>
 
     <!-- Start/End Point Section -->
-    <section class="section">
-      <div class="section-header">
-        <span data-i18n="location.title">출발 · 도착 지점</span>
-        <span class="section-hint" data-i18n="location.hint">지도 클릭 또는 핀 드래그 가능</span>
-      </div>
-      <div class="location-row">
-        <div class="location-display">
-          <span id="locationSourceLabel" class="location-source">기본 위치 (서울시청)</span>
-          <span id="locationCoordsLabel" class="location-coords">37.56650, 126.97800</span>
+    <section class="section location-section">
+      <div class="location-bar">
+        <div class="location-info">
+          <span class="location-label" data-i18n="location.title">출발 · 도착 지점</span>
+          <span id="locationSourceLabel" class="location-badge">기본 위치 (서울시청)</span>
         </div>
         <button type="button" id="gpsBtn" class="gps-btn" data-i18n="location.gpsBtn" data-i18n-title="location.gpsBtnTitle" title="현재 GPS 위치로 이동">
           📍 현위치

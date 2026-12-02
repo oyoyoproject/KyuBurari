@@ -28,7 +28,6 @@
   const openKeyModalBtn = document.getElementById('openKeyModalBtn');
   const keyStatusText = document.getElementById('keyStatusText');
   const locationSourceLabel = document.getElementById('locationSourceLabel');
-  const locationCoordsLabel = document.getElementById('locationCoordsLabel');
   const gpsBtn = document.getElementById('gpsBtn');
   const minutesSlider = document.getElementById('minutesSlider');
   const minutesInput = document.getElementById('minutesInput');
@@ -260,7 +259,7 @@
     locationSourceKey = sourceKey;
     startMarker.setLngLat([lng, lat]);
     locationSourceLabel.textContent = t(sourceKey);
-    locationCoordsLabel.textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    locationSourceLabel.title = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
     if (shouldFly) {
       map.flyTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 14.8), speed: 1.4 });
     }
