@@ -187,35 +187,27 @@ export function ControlPanel({
         </div>
       </section>
 
-      {/* Generate / Reroll Actions */}
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={onGenerate}
-          disabled={isGenerating}
-          className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 px-4 py-3 text-[14.5px] font-bold text-white shadow-md shadow-emerald-500/25 transition hover:-translate-y-0.5 hover:shadow-lg disabled:translate-y-0 disabled:cursor-wait disabled:opacity-65"
-        >
-          {isGenerating && (
-            <span
-              className="h-4 w-4 animate-spin rounded-full border-2 border-white/35 border-t-white"
-              aria-hidden="true"
-            />
-          )}
-          <span>{t(generateLabelKey)}</span>
-        </button>
-
-        {summary && (
-          <button
-            type="button"
-            onClick={onGenerate}
-            disabled={isGenerating}
-            title={t('action.rerollTitle')}
-            className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 text-[13px] font-bold whitespace-nowrap text-slate-900 transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60"
-          >
-            {t('action.reroll')}
-          </button>
+      {/* Generate Action */}
+      <button
+        type="button"
+        onClick={onGenerate}
+        disabled={isGenerating}
+        className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 px-4 py-3 text-[14.5px] font-bold text-white shadow-md shadow-emerald-500/25 transition hover:-translate-y-0.5 hover:shadow-lg disabled:translate-y-0 disabled:cursor-wait disabled:opacity-65"
+      >
+        {isGenerating && (
+          <span
+            className="h-4 w-4 animate-spin rounded-full border-2 border-white/35 border-t-white"
+            aria-hidden="true"
+          />
         )}
-      </div>
+        <span>
+          {isGenerating
+            ? t(generateLabelKey)
+            : summary
+              ? t('action.reroll')
+              : t('action.generate')}
+        </span>
+      </button>
 
       {/* Status / Error Banner */}
       {status && (
