@@ -3,7 +3,16 @@ import type { TranslationKey } from '../i18n/translations';
 const ORS_ENDPOINT = 'https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson';
 
 // ORS foot-walking base speed is 5.0 km/h (~83.33 m/min)
-export const WALKING_METERS_PER_MIN = 5000 / 60;
+export const ORS_BASE_SPEED_KMH = 5.0;
+
+export type WalkingPace = 'stroll' | 'slow' | 'normal';
+
+export const PACE_OPTIONS: Record<WalkingPace, { kmh: number; metersPerMin: number }> = {
+  stroll: { kmh: 3.0, metersPerMin: 3000 / 60 },
+  slow: { kmh: 4.0, metersPerMin: 4000 / 60 },
+  normal: { kmh: 5.0, metersPerMin: 5000 / 60 },
+};
+
 // Pre-compensate for ~1.25x urban street grid detour vs straight-line polygon perimeter
 const DETOUR_FACTOR = 0.8;
 const MIN_LOOP_LENGTH = 300;
@@ -115,12 +124,15 @@ export async function generateWalkingLoop(
   startPoint: LngLatPoint,
   minutes: number,
   seed: number,
+  pace: WalkingPace = 'normal',
   onAdjusting?: () => void,
 ): Promise<RouteGeoJSON> {
+  const paceConfig = PACE_OPTIONS[pace];
+  const durationScale = ORS_BASE_SPEED_KMH / paceConfig.kmh;
   const targetSeconds = minutes * 60;
   const initialLength = Math.max(
     MIN_LOOP_LENGTH,
-    Math.round(minutes * WALKING_METERS_PER_MIN * DETOUR_FACTOR),
+    Math.round(minutes * paceConfig.metersPerMin * DETOUR_FACTOR),
   );
   const shapingPoints = minutes <= 20 ? 3 : minutes <= 55 ? 4 : 5;
 
@@ -132,10 +144,11 @@ export async function generateWalkingLoop(
     seed,
   );
   const summary = geojson.features[0].properties.summary;
+  const adjustedDuration = summary.duration * durationScale;
 
   // Shrink proportionally once with the same seed if actual road distance overshoots target time
-  if (Math.round(summary.duration / 60) > minutes && initialLength > MIN_LOOP_LENGTH) {
-    const shrinkRatio = (targetSeconds * 0.93) / summary.duration;
+  if (Math.round(adjustedDuration / 60) > minutes && initialLength > MIN_LOOP_LENGTH) {
+    const shrinkRatio = (targetSeconds * 0.93) / adjustedDuration;
     const retryLength = Math.max(MIN_LOOP_LENGTH, Math.round(initialLength * shrinkRatio));
 
     if (retryLength < initialLength) {
