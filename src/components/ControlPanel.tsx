@@ -321,6 +321,36 @@ export function ControlPanel({
       )}
 
       <p className="text-center text-[11.5px] text-slate-400">{t('map.hint')}</p>
+
+      <footer className="border-t border-slate-200/80 pt-2 text-center text-[10.5px] leading-relaxed text-slate-400">
+        <a
+          href="https://openrouteservice.org/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline hover:text-slate-600"
+        >
+          © openrouteservice by HeiGIT
+        </a>
+        <span> | </span>
+        <a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline hover:text-slate-600"
+        >
+          Data from OpenStreetMap
+        </a>
+        <span> (</span>
+        <a
+          href="https://creativecommons.org/licenses/by-sa/4.0/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline hover:text-slate-600"
+        >
+          CC BY-SA 4.0
+        </a>
+        <span>)</span>
+      </footer>
     </aside>
   );
 }
