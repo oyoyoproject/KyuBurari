@@ -5,9 +5,15 @@ import {
   type Lang,
   type TranslationKey,
 } from '../i18n/translations';
-import { WALKING_METERS_PER_MIN, type LngLatPoint, type RouteSummary } from '../lib/ors';
+import {
+  PACE_OPTIONS,
+  type LngLatPoint,
+  type RouteSummary,
+  type WalkingPace,
+} from '../lib/ors';
 
 const PRESET_MINUTES = [15, 30, 45, 60, 90] as const;
+const PACE_KEYS: WalkingPace[] = ['stroll', 'slow', 'normal'];
 
 interface ControlPanelProps {
   lang: Lang;
@@ -16,6 +22,7 @@ interface ControlPanelProps {
   locationSourceKey: TranslationKey;
   isLocating: boolean;
   minutes: number;
+  pace: WalkingPace;
   isGenerating: boolean;
   generateLabelKey: 'action.generate' | 'action.generating' | 'action.adjusting';
   status: { message: string; type: 'error' | 'info' } | null;
@@ -26,6 +33,7 @@ interface ControlPanelProps {
   onOpenKeyModal: () => void;
   onLocateGps: () => void;
   onMinutesChange: (minutes: number) => void;
+  onPaceChange: (pace: WalkingPace) => void;
   onGenerate: () => void;
   onClearRoute: () => void;
 }
@@ -37,6 +45,7 @@ export function ControlPanel({
   locationSourceKey,
   isLocating,
   minutes,
+  pace,
   isGenerating,
   generateLabelKey,
   status,
@@ -47,10 +56,11 @@ export function ControlPanel({
   onOpenKeyModal,
   onLocateGps,
   onMinutesChange,
+  onPaceChange,
   onGenerate,
   onClearRoute,
 }: ControlPanelProps) {
-  const estMeters = minutes * WALKING_METERS_PER_MIN;
+  const estMeters = minutes * PACE_OPTIONS[pace].metersPerMin;
   const estimatedSteps = summary ? Math.round(summary.distance / 0.7) : 0;
 
   return (
@@ -181,6 +191,45 @@ export function ControlPanel({
                 }`}
               >
                 {t(labelKey)}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Walking Pace */}
+      <section className="flex flex-col gap-1.5">
+        <span className="text-[13px] font-bold text-slate-900">
+          {t('pace.title')}
+        </span>
+        <div
+          className="grid grid-cols-3 gap-1.5"
+          role="group"
+          aria-label={t('pace.ariaLabel')}
+        >
+          {PACE_KEYS.map((key) => {
+            const active = pace === key;
+            const labelKey = `pace.${key}` as TranslationKey;
+            const kmh = PACE_OPTIONS[key].kmh;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => onPaceChange(key)}
+                className={`flex cursor-pointer items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-xs transition ${
+                  active
+                    ? 'border-emerald-500 bg-emerald-50 font-bold text-emerald-700'
+                    : 'border-slate-200 bg-white font-semibold text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <span>{t(labelKey)}</span>
+                <span
+                  className={`text-[10.5px] font-medium ${
+                    active ? 'text-emerald-600' : 'text-slate-400'
+                  }`}
+                >
+                  {kmh} km/h
+                </span>
               </button>
             );
           })}

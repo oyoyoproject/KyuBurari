@@ -11,13 +11,27 @@ import {
 } from './i18n/translations';
 import {
   generateWalkingLoop,
+  ORS_BASE_SPEED_KMH,
   OrsError,
+  PACE_OPTIONS,
   type LngLatPoint,
   type RouteGeoJSON,
+  type WalkingPace,
 } from './lib/ors';
 import { keyStore } from './lib/storage';
 
 const DEFAULT_CENTER: LngLatPoint = { lng: 126.978, lat: 37.5665 };
+const PACE_STORAGE_KEY = 'kyuburari_pace';
+
+function detectInitialPace(): WalkingPace {
+  try {
+    const saved = localStorage.getItem(PACE_STORAGE_KEY);
+    if (saved === 'stroll' || saved === 'slow' || saved === 'normal') return saved;
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'normal';
+}
 
 export function App() {
   const [lang, setLang] = useState<Lang>(() => detectInitialLang());
@@ -31,6 +45,7 @@ export function App() {
   const [isLocating, setIsLocating] = useState(false);
 
   const [minutes, setMinutes] = useState(30);
+  const [pace, setPace] = useState<WalkingPace>(() => detectInitialPace());
   const [isGenerating, setIsGenerating] = useState(false);
   const [generateLabelKey, setGenerateLabelKey] = useState<
     'action.generate' | 'action.generating' | 'action.adjusting'
@@ -108,6 +123,15 @@ export function App() {
     setMinutes(clamped);
   };
 
+  const handlePaceChange = (nextPace: WalkingPace) => {
+    setPace(nextPace);
+    try {
+      localStorage.setItem(PACE_STORAGE_KEY, nextPace);
+    } catch {
+      // Ignore storage access errors
+    }
+  };
+
   const handleGenerate = async () => {
     if (isGenerating) return;
 
@@ -132,6 +156,7 @@ export function App() {
         startPoint,
         minutes,
         nextSeed,
+        pace,
         () => setGenerateLabelKey('action.adjusting'),
       );
       setRoute(geojson);
@@ -150,7 +175,13 @@ export function App() {
     }
   };
 
-  const summary = route?.features[0]?.properties.summary ?? null;
+  const rawSummary = route?.features[0]?.properties.summary ?? null;
+  const summary = rawSummary
+    ? {
+        distance: rawSummary.distance,
+        duration: rawSummary.duration * (ORS_BASE_SPEED_KMH / PACE_OPTIONS[pace].kmh),
+      }
+    : null;
 
   return (
     <main className="relative h-full w-full overflow-hidden">
@@ -176,6 +207,7 @@ export function App() {
         locationSourceKey={locationSourceKey}
         isLocating={isLocating}
         minutes={minutes}
+        pace={pace}
         isGenerating={isGenerating}
         generateLabelKey={generateLabelKey}
         status={status}
@@ -186,6 +218,7 @@ export function App() {
         onOpenKeyModal={() => setIsKeyModalOpen(true)}
         onLocateGps={() => locateUser(false)}
         onMinutesChange={handleMinutesChange}
+        onPaceChange={handlePaceChange}
         onGenerate={handleGenerate}
         onClearRoute={() => setRoute(null)}
       />
